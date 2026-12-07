@@ -1,0 +1,211 @@
+const fileInput = document.getElementById("video");
+const video = document.getElementById("preview");
+const urlInput = document.getElementById("videoUrl");
+const startButton = document.getElementById("start");
+const statusLine = document.getElementById("status");
+const filename = document.getElementById("filename");
+const resultPanel = document.getElementById("resultPanel");
+const transcript = document.getElementById("transcript");
+const copyButton = document.getElementById("copyTranscript");
+const downloadButton = document.getElementById("downloadTranscript");
+
+let selectedFile = null;
+let objectUrl = null;
+let worker = null;
+let busy = false;
+
+function setStatus(message) {
+  statusLine.textContent = message;
+}
+function setBusy(value) {
+  busy = value;
+  startButton.disabled = value;
+  startButton.textContent = value ? "Please wait…" : "Transcribe video";
+}
+function getWorker() {
+  if (!worker) {
+    worker = new Worker("./transcriber.worker.js", { type: "module" });
+    worker.onmessage = ({ data }) => {
+      if (data.type === "status") setStatus(data.message);
+      if (data.type === "progress") {
+        const p = data.progress || {};
+        if (p.status === "progress" && Number.isFinite(p.progress)) {
+          setStatus("Downloading the speech model… " + Math.round(p.progress) + "%");
+        } else if (p.status === "done") {
+          setStatus("Speech model ready. Starting transcription…");
+        } else if (p.status === "initiate") {
+          setStatus("Preparing speech model files…");
+        }
+      }
+      if (data.type === "complete") {
+        transcript.value = data.text || "No speech was detected.";
+        resultPanel.hidden = false;
+        setBusy(false);
+        setStatus("Finished. Your video audio was processed in this browser.");
+      }
+      if (data.type === "error") {
+        setBusy(false);
+        setStatus("Transcription failed: " + data.message);
+      }
+    };
+    worker.onerror = (error) => {
+      setBusy(false);
+      setStatus("The transcription worker failed to load. Refresh the page and try again.");
+      console.error(error);
+    };
+  }
+  return worker;
+}
+
+fileInput.addEventListener("change", () => {
+  selectedFile = fileInput.files?.[0] || null;
+  if (objectUrl) URL.revokeObjectURL(objectUrl);
+  objectUrl = null;
+  if (!selectedFile) {
+    video.style.display = "none";
+    filename.textContent = "";
+    return;
+  }
+  if (!selectedFile.type.startsWith("video/")) {
+    selectedFile = null;
+    fileInput.value = "";
+    setStatus("Please choose a video file.");
+    return;
+  }
+  objectUrl = URL.createObjectURL(selectedFile);
+  video.src = objectUrl;
+  video.style.display = "block";
+  filename.textContent = selectedFile.name;
+  urlInput.value = "";
+  resultPanel.hidden = true;
+  setStatus("Video selected. Press Transcribe video when ready.");
+});
+
+urlInput.addEventListener("input", () => {
+  if (urlInput.value.trim()) {
+    selectedFile = null;
+    fileInput.value = "";
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+    video.style.display = "none";
+    filename.textContent = "";
+    setStatus("Direct video links are not supported in this first release. Please select a video file from your device.");
+  }
+});
+
+function resampleTo16k(buffer) {
+  const targetRate = 16000;
+  const channels = [];
+  for (let c = 0; c < buffer.numberOfChannels; c++) channels.push(buffer.getChannelData(c));
+  const sourceLength = buffer.length;
+  const outputLength = Math.floor(sourceLength * targetRate / buffer.sampleRate);
+  const output = new Float32Array(outputLength);
+  const ratio = buffer.sampleRate / targetRate;
+  for (let i = 0; i < outputLength; i++) {
+    const position = i * ratio;
+    const left = Math.floor(position);
+    const right = Math.min(left + 1, sourceLength - 1);
+    const fraction = position - left;
+    let sample = 0;
+    for (const channel of channels) {
+      sample += channel[left] * (1 - fraction) + channel[right] * fraction;
+    }
+    output[i] = sample / channels.length;
+  }
+  return output;
+}
+
+async function captureVideoAudio() {
+  const capture = video.captureStream || video.mozCaptureStream;
+  if (!capture) throw new Error("This browser cannot capture audio from the selected video. Try the latest Chrome browser.");
+  const stream = capture.call(video);
+  const audioTracks = stream.getAudioTracks();
+  if (!audioTracks.length) {
+    stream.getTracks().forEach(track => track.stop());
+    throw new Error("No audio track was found in this video.");
+  }
+  const audioStream = new MediaStream(audioTracks);
+  const mimeType = ["audio/webm;codecs=opus", "audio/webm"].find(type => MediaRecorder.isTypeSupported(type));
+  if (!mimeType) throw new Error("This browser does not support audio recording for extraction.");
+  const recorder = new MediaRecorder(audioStream, { mimeType });
+  const chunks = [];
+  recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
+  const stopped = new Promise((resolve, reject) => {
+    recorder.onstop = resolve;
+    recorder.onerror = () => reject(new Error("Could not capture the video's audio."));
+  });
+  recorder.start(1000);
+  video.currentTime = 0;
+  try {
+    await video.play();
+  } catch {
+    recorder.stop();
+    stream.getTracks().forEach(track => track.stop());
+    throw new Error("Video playback was blocked. Press play on the preview once, then try again.");
+  }
+  await new Promise((resolve, reject) => {
+    video.onended = resolve;
+    video.onerror = () => reject(new Error("The video could not be decoded by this browser."));
+  }).finally(() => { video.onended = null; video.onerror = null; });
+  recorder.stop();
+  await stopped;
+  stream.getTracks().forEach(track => track.stop());
+  return new Blob(chunks, { type: mimeType });
+}
+
+startButton.addEventListener("click", async () => {
+  if (busy) return;
+  if (!selectedFile) {
+    setStatus(urlInput.value.trim()
+      ? "Direct video links are not supported yet. Select a video file from your device."
+      : "Choose a video file first.");
+    return;
+  }
+  if (!("MediaRecorder" in window) || !("AudioContext" in window || "webkitAudioContext" in window)) {
+    setStatus("Your browser does not support local audio extraction. Please try an up-to-date Chrome browser.");
+    return;
+  }
+  setBusy(true);
+  resultPanel.hidden = true;
+  try {
+    const duration = Number.isFinite(video.duration) ? video.duration : 0;
+    if (duration > 900) throw new Error("For this first test, videos must be 15 minutes or shorter.");
+    if (!duration) throw new Error("The video duration could not be read. Wait for the preview to load, then try again.");
+    setStatus("Extracting audio locally from your video. Please keep this tab open…");
+    const audioBlob = await captureVideoAudio();
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    const context = new AudioContextClass();
+    try {
+      const decoded = await context.decodeAudioData(await audioBlob.arrayBuffer());
+      const audio16k = resampleTo16k(decoded);
+      if (!audio16k.length) throw new Error("No usable audio was found in this video.");
+      setStatus("Audio ready. Loading the speech recognition model…");
+      getWorker().postMessage({ audio: audio16k.buffer, sampleRate: 16000 }, [audio16k.buffer]);
+    } finally {
+      await context.close();
+    }
+  } catch (error) {
+    setBusy(false);
+    setStatus(error?.message || "Something went wrong while preparing this video.");
+  }
+});
+
+copyButton.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(transcript.value);
+    setStatus("Transcript copied to clipboard.");
+  } catch {
+    transcript.select();
+    setStatus("Select the transcript and copy it using your browser menu.");
+  }
+});
+
+downloadButton.addEventListener("click", () => {
+  const blob = new Blob([transcript.value], { type: "text/plain;charset=utf-8" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = "videototext-transcript.txt";
+  link.click();
+  URL.revokeObjectURL(link.href);
+});
