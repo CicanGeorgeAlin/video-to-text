@@ -24,11 +24,11 @@
     .or{text-align:center;color:#777485;font-size:12px;margin:18px}.url{width:100%;padding:15px;border:1px solid #393448;border-radius:10px;background:#09090f;color:white;font-size:15px;outline:none}.url:focus{border-color:var(--purple)}
     button{width:100%;margin-top:16px;padding:15px;border:0;border-radius:10px;background:#8b5cf6;color:white;font-weight:750;font-size:15px;cursor:pointer}button:hover{background:#774be1}
     button:disabled{opacity:.6;cursor:not-allowed}#preview{display:none;width:100%;max-height:300px;margin-top:18px;border-radius:10px;background:#000}#status{min-height:24px;margin:12px 0 0;color:#c4b5fd;font-size:13px}
-    .trust{margin:18px auto 0;color:#858292;font-size:12px;text-align:center}.features{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:54px auto}
+    .trust{margin:18px auto 0;color:#858292;font-size:12px;text-align:center}.support{max-width:690px;margin:22px auto 0;padding:19px 21px;border:1px solid #39304f;border-radius:14px;background:#151322;display:flex;align-items:center;justify-content:space-between;gap:16px;text-align:left}.support strong{font-size:15px}.support p{margin:5px 0 0;color:var(--muted);font-size:13px}.support-link{flex-shrink:0;display:inline-block;padding:11px 15px;border-radius:9px;background:#8b5cf6;color:white;text-decoration:none;font-size:13px;font-weight:750}.support-link:hover{background:#774be1}.features{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:54px auto}
     .feature,.content{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;text-align:left}.feature b{display:block;margin-bottom:5px}.feature p,.content p,.content li{color:var(--muted);font-size:14px}
     section.info{max-width:800px;margin:50px auto;text-align:left}h2{font-size:26px;letter-spacing:-.8px}h3{font-size:17px;margin-bottom:5px}.content{margin:14px 0}
     footer{border-top:1px solid #211f2b;padding:28px 0;color:#858292;font-size:12px;text-align:center}
-    @media(max-width:620px){main{padding-top:52px}.features{grid-template-columns:1fr}h1{letter-spacing:-2px}.tool{padding:16px}.lead{font-size:15px}}
+    @media(max-width:620px){.support{align-items:stretch;flex-direction:column}.support-link{text-align:center}main{padding-top:52px}.features{grid-template-columns:1fr}h1{letter-spacing:-2px}.tool{padding:16px}.lead{font-size:15px}}
   </style>
 </head>
 <body>
@@ -56,6 +56,13 @@
     <p id="status" role="status" aria-live="polite">The transcription engine is not connected yet. No video is uploaded or transcribed.</p>
   </div>
   <p class="trust">Your video stays on your device during this preview. Transcription will be enabled after the secure backend is ready.</p>
+  <aside class="support" aria-label="Support VideoToText">
+    <div>
+      <strong>Found VideoToText useful?</strong>
+      <p>VideoToText is free to use. If you wish, you can voluntarily support its development with a small donation. No payment is required to use the project.</p>
+    </div>
+    <a class="support-link" href="https://buymeacoffee.com/cican" target="_blank" rel="noopener noreferrer">☕ Support VideoToText</a>
+  </aside>
   <div class="features">
     <article class="feature"><b>Readable transcripts</b><p>Convert spoken content into text you can read, search and reuse.</p></article>
     <article class="feature"><b>Timestamps and subtitles</b><p>Find key moments and create subtitle files for compatible videos.</p></article>
