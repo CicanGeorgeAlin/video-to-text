@@ -25,7 +25,7 @@ self.onmessage = async (event) => {
     const transcriber = await transcriberPromise;
     self.postMessage({ type: "status", message: "Transcribing locally on this device…" });
     const result = await transcriber(
-      { array: new Float32Array(audio), sampling_rate: sampleRate },
+      { raw: new Float32Array(audio), sampling_rate: sampleRate },
       { chunk_length_s: 30, stride_length_s: 5 }
     );
     self.postMessage({ type: "complete", text: result.text || "", chunks: result.chunks || [] });
