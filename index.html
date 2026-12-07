@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#09090f">
   <title>Video to Text Converter — VideoToText</title>
-  <meta name="description" content="VideoToText is building a simple way to turn video speech into readable transcripts, timestamps and subtitles. Upload a video and get started.">
+  <meta name="description" content="Paste a direct video-file link or upload a video to turn speech into text.">
   <link rel="canonical" href="https://cicangeorgealin.github.io/video-to-text/">
   <meta property="og:type" content="website">
   <meta property="og:title" content="VideoToText — Every Video. Every Word. In Text.">
@@ -34,24 +34,24 @@
 <body>
 <header class="wrap">
   <a class="brand" href="./" aria-label="VideoToText home">Video<span>To</span>Text</a>
-  <span class="tag">In development</span>
+  <span class="tag">Free video transcription</span>
 </header>
 <main class="wrap">
   <div class="eyebrow">A simpler way to work with video</div>
   <h1>Every Video.<br>Every Word.<br><span>In Text.</span></h1>
-  <p class="lead">Turn spoken words in videos into readable text. VideoToText is being built to make video transcription, subtitles and searchable notes simple for everyone.</p>
+  <p class="lead">Paste a direct video link and turn its spoken words into text. No account or payment required.</p>
   <div class="tool">
+    <label class="muted" for="videoUrl">1. Paste a direct link to a video file</label>
+    <input class="url" id="videoUrl" type="url" placeholder="https://example.com/video.mp4" autocomplete="url" inputmode="url">
+    <p class="muted">Works with public, direct video-file links (for example MP4 or WebM) when the video host allows browser access. Ordinary YouTube, TikTok and social-media share links are not supported yet.</p>
+    <div class="or">OR — FOR A SMALLER NUMBER OF USERS</div>
     <label class="drop" for="video">
-      <b>↑ Choose a video to preview</b>
-      <span class="muted">Select a video file from your device</span>
-      <br><span class="muted">MP4, MOV, WEBM and other browser-supported formats</span>
+      <b>↑ Upload a video file instead</b>
+      <span class="muted">Choose a video stored on your device (MP4, MOV, WEBM and browser-supported formats)</span>
     </label>
     <input id="video" type="file" accept="video/*">
-    <video id="preview" controls playsinline></video>
+    <video id="preview" controls playsinline crossorigin="anonymous"></video>
     <div id="filename" class="muted" style="margin-top:9px"></div>
-    <div class="or">DIRECT LINKS — COMING SOON</div>
-    <label class="muted" for="videoUrl">Video URL support is not available in this first release</label>
-    <input class="url" id="videoUrl" type="url" placeholder="Coming soon" autocomplete="url" disabled>
     <button id="start" type="button">Transcribe video</button>
     <p id="status" role="status" aria-live="polite">Choose a video to transcribe. The first model download is large and requires an internet connection.</p><div id="resultPanel" hidden><label class="muted" for="transcript">Your transcript</label><textarea id="transcript" readonly></textarea><div class="result-actions"><button id="copyTranscript" type="button">Copy transcript</button><button id="downloadTranscript" type="button">Download TXT</button></div></div>
   </div>
@@ -72,7 +72,7 @@
     <h2>Video to text, made simpler</h2>
     <div class="content">
       <p>Video transcription converts speech in a video into written words. It can help you create notes from lessons, make interviews easier to review, prepare captions and make spoken information easier to search.</p>
-      <p>VideoToText is being developed as an online video to text converter with a straightforward workflow: choose a video or provide a supported link, transcribe the audio, then review and export the transcript.</p>
+      <p>VideoToText provides a straightforward workflow: paste a supported direct video link or upload a video file, transcribe its audio, then review and export the transcript.</p>
     </div>
     <h2>What we're building</h2>
     <div class="content">
