@@ -10,6 +10,7 @@ const copyButton = document.getElementById("copyTranscript");
 const downloadButton = document.getElementById("downloadTranscript");
 
 let selectedFile = null;
+let sourceMode = "file";
 let objectUrl = null;
 let worker = null;
 let busy = false;
@@ -73,7 +74,9 @@ fileInput.addEventListener("change", () => {
     return;
   }
   objectUrl = URL.createObjectURL(selectedFile);
+  video.crossOrigin = "anonymous";
   video.src = objectUrl;
+  sourceMode = "file";
   video.style.display = "block";
   filename.textContent = selectedFile.name;
   urlInput.value = "";
@@ -81,17 +84,31 @@ fileInput.addEventListener("change", () => {
   setStatus("Video selected. Press Transcribe video when ready.");
 });
 
-urlInput.addEventListener("input", () => {
-  if (urlInput.value.trim()) {
-    selectedFile = null;
-    fileInput.value = "";
-    video.pause();
-    video.removeAttribute("src");
-    video.load();
-    video.style.display = "none";
-    filename.textContent = "";
-    setStatus("Direct video links are not supported in this first release. Please select a video file from your device.");
+urlInput.addEventListener("change", () => {
+  const value = urlInput.value.trim();
+  if (!value) return;
+  let parsed;
+  try { parsed = new URL(value); } catch {
+    setStatus("Please paste a valid video URL beginning with https://");
+    return;
   }
+  if (!["https:", "http:"].includes(parsed.protocol)) {
+    setStatus("Please use a public http or https video link.");
+    return;
+  }
+  selectedFile = null;
+  fileInput.value = "";
+  sourceMode = "url";
+  video.pause();
+  video.crossOrigin = "anonymous";
+  video.src = parsed.href;
+  video.style.display = "block";
+  filename.textContent = "Video link: " + parsed.hostname;
+  resultPanel.hidden = true;
+  setStatus("Loading video link… If it does not preview, the host may block browser access or the link may not point directly to a video file.");
+  video.load();
+  video.onloadedmetadata = () => setStatus("Video link loaded. Press Transcribe video when ready.");
+  video.onerror = () => setStatus("This link could not be opened as a video. Use a direct MP4/WebM link that permits browser access, or upload the file.");
 });
 
 function resampleTo16k(buffer) {
@@ -156,10 +173,8 @@ async function captureVideoAudio() {
 
 startButton.addEventListener("click", async () => {
   if (busy) return;
-  if (!selectedFile) {
-    setStatus(urlInput.value.trim()
-      ? "Direct video links are not supported yet. Select a video file from your device."
-      : "Choose a video file first.");
+  if (!selectedFile && !(sourceMode === "url" && video.src)) {
+    setStatus("Paste a direct video link or choose a video file first.");
     return;
   }
   if (!("MediaRecorder" in window) || !("AudioContext" in window || "webkitAudioContext" in window)) {
