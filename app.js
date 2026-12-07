@@ -170,7 +170,7 @@ startButton.addEventListener("click", async () => {
   resultPanel.hidden = true;
   try {
     const duration = Number.isFinite(video.duration) ? video.duration : 0;
-    if (duration > 900) throw new Error("For this first test, videos must be 15 minutes or shorter.");
+    if (duration > 300) throw new Error("For this first test, videos must be 5 minutes or shorter.");
     if (!duration) throw new Error("The video duration could not be read. Wait for the preview to load, then try again.");
     setStatus("Extracting audio locally from your video. Please keep this tab open…");
     const audioBlob = await captureVideoAudio();
