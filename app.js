@@ -169,6 +169,20 @@ startButton.addEventListener("click", async () => {
   setBusy(true);
   resultPanel.hidden = true;
   try {
+    if (video.readyState < 1) {
+      setStatus("Loading video information…");
+      await new Promise((resolve, reject) => {
+        const onReady = () => { cleanup(); resolve(); };
+        const onError = () => { cleanup(); reject(new Error("The browser could not read this video. Try another MP4 video.")); };
+        const cleanup = () => {
+          video.removeEventListener("loadedmetadata", onReady);
+          video.removeEventListener("error", onError);
+        };
+        video.addEventListener("loadedmetadata", onReady, { once: true });
+        video.addEventListener("error", onError, { once: true });
+        video.load();
+      });
+    }
     const duration = Number.isFinite(video.duration) ? video.duration : 0;
     if (duration > 300) throw new Error("For this first test, videos must be 5 minutes or shorter.");
     if (!duration) throw new Error("The video duration could not be read. Wait for the preview to load, then try again.");
