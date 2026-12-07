@@ -24,8 +24,14 @@ self.onmessage = async (event) => {
     self.postMessage({ type: "status", message: "Preparing the transcription model…" });
     const transcriber = await transcriberPromise;
     self.postMessage({ type: "status", message: "Transcribing locally on this device…" });
+    // Audio is already resampled to 16 kHz in the browser.
+    // Transformers.js v3 expects a Float32Array directly for raw audio.
+    const waveform = new Float32Array(audio);
+    if (sampleRate !== 16000) {
+      throw new Error("Audio must be resampled to 16 kHz before transcription.");
+    }
     const result = await transcriber(
-      { raw: new Float32Array(audio), sampling_rate: sampleRate },
+      waveform,
       { chunk_length_s: 30, stride_length_s: 5 }
     );
     self.postMessage({ type: "complete", text: result.text || "", chunks: result.chunks || [] });
