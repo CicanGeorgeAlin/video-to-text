@@ -23,7 +23,7 @@
     .drop b{display:block;font-size:17px;margin-bottom:5px}.muted{color:var(--muted);font-size:13px}input[type=file]{display:none}
     .or{text-align:center;color:#777485;font-size:12px;margin:18px}.url{width:100%;padding:15px;border:1px solid #393448;border-radius:10px;background:#09090f;color:white;font-size:15px;outline:none}.url:focus{border-color:var(--purple)}
     button{width:100%;margin-top:16px;padding:15px;border:0;border-radius:10px;background:#8b5cf6;color:white;font-weight:750;font-size:15px;cursor:pointer}button:hover{background:#774be1}
-    button:disabled{opacity:.6;cursor:not-allowed}#preview{display:none;width:100%;max-height:300px;margin-top:18px;border-radius:10px;background:#000}#status{min-height:24px;margin:12px 0 0;color:#c4b5fd;font-size:13px}
+    button:disabled{opacity:.6;cursor:not-allowed}#resultPanel{margin-top:20px}#transcript{width:100%;min-height:220px;padding:14px;border:1px solid #393448;border-radius:10px;background:#09090f;color:white;font:14px/1.6 ui-monospace,monospace;resize:vertical}.result-actions{display:flex;gap:10px}.result-actions button{flex:1}#preview{display:none;width:100%;max-height:300px;margin-top:18px;border-radius:10px;background:#000}#status{min-height:24px;margin:12px 0 0;color:#c4b5fd;font-size:13px}
     .trust{margin:18px auto 0;color:#858292;font-size:12px;text-align:center}.support{max-width:690px;margin:22px auto 0;padding:19px 21px;border:1px solid #39304f;border-radius:14px;background:#151322;display:flex;align-items:center;justify-content:space-between;gap:16px;text-align:left}.support strong{font-size:15px}.support p{margin:5px 0 0;color:var(--muted);font-size:13px}.support-link{flex-shrink:0;display:inline-block;padding:11px 15px;border-radius:9px;background:#8b5cf6;color:white;text-decoration:none;font-size:13px;font-weight:750}.support-link:hover{background:#774be1}.features{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:54px auto}
     .feature,.content{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;text-align:left}.feature b{display:block;margin-bottom:5px}.feature p,.content p,.content li{color:var(--muted);font-size:14px}
     section.info{max-width:800px;margin:50px auto;text-align:left}h2{font-size:26px;letter-spacing:-.8px}h3{font-size:17px;margin-bottom:5px}.content{margin:14px 0}
@@ -52,10 +52,10 @@
     <div class="or">OR</div>
     <label class="muted" for="videoUrl">Paste a public video URL</label>
     <input class="url" id="videoUrl" type="url" placeholder="https://example.com/video.mp4" autocomplete="url">
-    <button id="start" type="button">Get started</button>
-    <p id="status" role="status" aria-live="polite">The transcription engine is not connected yet. No video is uploaded or transcribed.</p>
+    <button id="start" type="button">Transcribe video</button>
+    <p id="status" role="status" aria-live="polite">Choose a video to transcribe. The first model download is large and requires an internet connection.</p><div id="resultPanel" hidden><label class="muted" for="transcript">Your transcript</label><textarea id="transcript" readonly></textarea><div class="result-actions"><button id="copyTranscript" type="button">Copy transcript</button><button id="downloadTranscript" type="button">Download TXT</button></div></div>
   </div>
-  <p class="trust">Your video stays on your device during this preview. Transcription will be enabled after the secure backend is ready.</p>
+  <p class="trust">Video audio is processed locally in your browser. A speech model is downloaded from Hugging Face when you first transcribe.</p>
   <aside class="support" aria-label="Support VideoToText">
     <div>
       <strong>Found VideoToText useful?</strong>
@@ -76,43 +76,20 @@
     </div>
     <h2>What we're building</h2>
     <div class="content">
-      <h3>Upload a video</h3><p>Select a video from your device. We'll add secure upload and processing once the transcription service is integrated.</p>
-      <h3>Transcribe speech</h3><p>The planned speech recognition engine will turn supported spoken audio into text, with language options where available.</p>
+      <h3>Upload a video</h3><p>Select a video from your device. The first version extracts its audio in your browser.</p>
+      <h3>Transcribe speech</h3><p>Whisper runs locally in your browser using WebAssembly. The first model is a compact multilingual version.</p>
       <h3>Export your work</h3><p>Planned formats include TXT, PDF and SRT subtitles, with timestamps and speaker separation where supported.</p>
     </div>
     <h2>Frequently asked questions</h2>
     <div class="content">
-      <h3>Is VideoToText transcribing videos yet?</h3><p>Not yet. The current website is an early preview. Real transcription will be enabled after the secure processing backend and speech recognition engine are connected and tested.</p>
+      <h3>Does my video get uploaded?</h3><p>No. The selected video and its audio are processed in your browser. The speech model is downloaded separately when you first use transcription.</p>
       <h3>Which video formats will be supported?</h3><p>We plan to support common formats such as MP4 and MOV, subject to file and processing limits. Final format support will be confirmed during testing.</p>
       <h3>Will I be able to download subtitles?</h3><p>SRT subtitle export is planned, alongside readable transcript downloads.</p>
     </div>
   </section>
 </main>
 <footer><div class="wrap">VideoToText · Every Video. Every Word. In Text. · © 2026</div></footer>
-<script>
-  const fileInput=document.getElementById('video');
-  const urlInput=document.getElementById('videoUrl');
-  const preview=document.getElementById('preview');
-  const filename=document.getElementById('filename');
-  const status=document.getElementById('status');
-  let chosenFile=null, previewUrl=null;
-  fileInput.addEventListener('change',()=>{
-    chosenFile=fileInput.files&&fileInput.files[0]||null;
-    if(previewUrl){URL.revokeObjectURL(previewUrl);previewUrl=null}
-    if(!chosenFile){preview.style.display='none';filename.textContent='';return}
-    if(!chosenFile.type.startsWith('video/')){chosenFile=null;fileInput.value='';status.textContent='Please choose a valid video file.';return}
-    previewUrl=URL.createObjectURL(chosenFile);preview.src=previewUrl;preview.style.display='block';
-    filename.textContent=chosenFile.name;urlInput.value='';status.textContent='Video selected. This is a local preview only; transcription is not connected yet.';
-  });
-  urlInput.addEventListener('input',()=>{
-    if(urlInput.value.trim()){chosenFile=null;fileInput.value='';preview.pause();preview.removeAttribute('src');preview.load();preview.style.display='none';filename.textContent=''}
-  });
-  document.getElementById('start').addEventListener('click',()=>{
-    const value=urlInput.value.trim();
-    if(!chosenFile&&!value){status.textContent='Choose a video file or paste a video URL first.';return}
-    if(value){try{const parsed=new URL(value);if(!['http:','https:'].includes(parsed.protocol))throw new Error()}catch{status.textContent='Enter a valid URL beginning with http:// or https://.';return}}
-    status.textContent='Input received. Real transcription is not available yet because the secure backend has not been connected. No transcription has been started.';
-  });
-</script>
+<script type="module" src="./app.js"></script>
+
 </body>
 </html>
