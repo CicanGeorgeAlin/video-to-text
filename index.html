@@ -24,6 +24,13 @@
     .or{text-align:center;color:#777485;font-size:12px;margin:18px}.url{width:100%;padding:15px;border:1px solid #393448;border-radius:10px;background:#09090f;color:white;font-size:15px;outline:none}.url:focus{border-color:var(--purple)}
     button{width:100%;margin-top:16px;padding:15px;border:0;border-radius:10px;background:#8b5cf6;color:white;font-weight:750;font-size:15px;cursor:pointer}button:hover{background:#774be1}
     button:disabled{opacity:.6;cursor:not-allowed}#resultPanel{margin-top:20px}#transcript{width:100%;min-height:220px;padding:14px;border:1px solid #393448;border-radius:10px;background:#09090f;color:white;font:14px/1.6 ui-monospace,monospace;resize:vertical}.result-actions{display:flex;gap:10px}.result-actions button{flex:1}#preview{display:none;width:100%;max-height:300px;margin-top:18px;border-radius:10px;background:#000}#status{min-height:24px;margin:12px 0 0;color:#c4b5fd;font-size:13px}
+
+    #progressWrap{margin:14px 0 4px;padding:14px;border:1px solid #393448;border-radius:12px;background:#0d0c14}
+    .progress-heading{display:flex;justify-content:space-between;gap:12px;margin-bottom:9px;font-size:13px;color:#e8e2f7}
+    .progress-track{height:9px;overflow:hidden;border-radius:99px;background:#302a3d}
+    .progress-bar{height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#8050e8,#b59aff);transition:width .25s ease}
+    .progress-bar.indeterminate{width:38%;animation:progress-slide 1.35s ease-in-out infinite alternate}
+    @keyframes progress-slide{from{transform:translateX(0)}to{transform:translateX(165%)}}
     .trust{margin:18px auto 0;color:#858292;font-size:12px;text-align:center}.support{max-width:690px;margin:22px auto 0;padding:19px 21px;border:1px solid #39304f;border-radius:14px;background:#151322;display:flex;align-items:center;justify-content:space-between;gap:16px;text-align:left}.support strong{font-size:15px}.support p{margin:5px 0 0;color:var(--muted);font-size:13px}.support-link{flex-shrink:0;display:inline-block;padding:11px 15px;border-radius:9px;background:#8b5cf6;color:white;text-decoration:none;font-size:13px;font-weight:750}.support-link:hover{background:#774be1}.features{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:54px auto}
     .feature,.content{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;text-align:left}.feature b{display:block;margin-bottom:5px}.feature p,.content p,.content li{color:var(--muted);font-size:14px}
     section.info{max-width:800px;margin:50px auto;text-align:left}h2{font-size:26px;letter-spacing:-.8px}h3{font-size:17px;margin-bottom:5px}.content{margin:14px 0}
@@ -53,7 +60,12 @@
     <video id="preview" controls playsinline crossorigin="anonymous"></video>
     <div id="filename" class="muted" style="margin-top:9px"></div>
     <button id="start" type="button">Transcribe video</button>
-    <p id="status" role="status" aria-live="polite">Choose a video to transcribe. The first model download is large and requires an internet connection.</p><div id="resultPanel" hidden><label class="muted" for="transcript">Your transcript</label><textarea id="transcript" readonly></textarea><div class="result-actions"><button id="copyTranscript" type="button">Copy transcript</button><button id="downloadTranscript" type="button">Download TXT</button></div></div>
+    <p id="status" role="status" aria-live="polite">Choose a video to transcribe. The first model download requires an internet connection.</p>
+    <div id="progressWrap" hidden aria-live="polite">
+      <div class="progress-heading"><span id="progressStage">Waiting to start</span><strong id="progressPercent"></strong></div>
+      <div class="progress-track"><div id="progressBar" class="progress-bar"></div></div>
+      <p id="progressNote" class="muted">Your transcript will appear below when processing finishes.</p>
+    </div><div id="resultPanel" hidden><label class="muted" for="transcript">Your transcript</label><textarea id="transcript" readonly></textarea><div class="result-actions"><button id="copyTranscript" type="button">Copy transcript</button><button id="downloadTranscript" type="button">Download TXT</button></div></div>
   </div>
   <p class="trust">Video audio is processed locally in your browser. A speech model is downloaded from Hugging Face when you first transcribe.</p>
   <aside class="support" aria-label="Support VideoToText">
