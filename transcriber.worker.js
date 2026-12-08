@@ -9,9 +9,10 @@ async function getTranscriber() {
   if (!transcriberPromise) {
     transcriberPromise = pipeline(
       "automatic-speech-recognition",
-      "Xenova/whisper-tiny",
+      "Xenova/whisper-base",
       {
         device: "wasm",
+        dtype: "q8",
         progress_callback: (progress) => {
           self.postMessage({ type: "progress", progress });
         }
@@ -25,7 +26,6 @@ async function getTranscriber() {
 }
 
 function cleanRepeatedSpeech(text) {
-  // Tokenise on real whitespace and compare normalised word sequences.
   const words = text.trim().split(/\s+/);
   const normalise = (word) => word.toLowerCase().replace(/^[^a-z0-9]+|[^a-z0-9]+$/gi, "");
   const output = [];
@@ -34,7 +34,6 @@ function cleanRepeatedSpeech(text) {
     let repeatedSize = 0;
     let repeatedCount = 0;
 
-    // Find the longest exact phrase (4–12 words) repeated at least 3 times.
     for (let size = Math.min(12, Math.floor((words.length - i) / 3)); size >= 4; size--) {
       const phrase = words.slice(i, i + size).map(normalise).join(" ");
       if (!phrase) continue;
@@ -52,7 +51,6 @@ function cleanRepeatedSpeech(text) {
     }
 
     if (repeatedSize) {
-      // Keep the first occurrence and skip only the duplicate copies.
       output.push(...words.slice(i, i + repeatedSize));
       i += repeatedSize * repeatedCount;
     } else {
@@ -93,8 +91,12 @@ self.onmessage = async (event) => {
       throw new Error("The captured audio is silent. The video played, but its audio track was not captured.");
     }
 
-    stage = "loading Whisper model";
-    self.postMessage({ type: "status", stage: "model", message: "Loading Whisper model (first use can take a few minutes)…" });
+    stage = "loading Whisper Base model";
+    self.postMessage({
+      type: "status",
+      stage: "model",
+      message: "Loading the improved Whisper Base model. Its first download is larger than the previous model…"
+    });
     const transcriber = await getTranscriber();
 
     const samplesPerChunk = 30 * sampleRate;
@@ -105,24 +107,31 @@ self.onmessage = async (event) => {
     self.postMessage({
       type: "status",
       stage: "inference",
-      message: "Audio received (" + Math.round(waveform.length / sampleRate) + " seconds). Transcribing in " + totalChunks + " short sections…"
+      message: "Whisper Base is transcribing " + Math.round(waveform.length / sampleRate) + " seconds of audio in " + totalChunks + " sections…"
     });
 
     for (let index = 0; index < totalChunks; index++) {
       const start = index * samplesPerChunk;
       const end = Math.min(start + samplesPerChunk, waveform.length);
       const chunk = waveform.slice(start, end);
+
       if (chunkRms(chunk) >= 0.001) {
-        const result = await transcriber(chunk);
+        const result = await transcriber(chunk, {
+          language: "english",
+          task: "transcribe",
+          repetition_penalty: 1.15,
+          no_repeat_ngram_size: 3
+        });
         const text = typeof result === "string" ? result : (result && result.text) || "";
         if (text.trim()) parts.push(cleanRepeatedSpeech(text.trim()));
       }
+
       self.postMessage({ type: "chunk-progress", current: index + 1, total: totalChunks });
     }
 
     const finalText = parts.join("\n\n").trim();
     if (!finalText) {
-      throw new Error("Whisper completed but returned no words. Check that the video contains clear speech.");
+      throw new Error("Whisper Base completed but returned no words. Check that the video contains clear speech.");
     }
     self.postMessage({ type: "complete", text: finalText });
   } catch (error) {
