@@ -24,6 +24,44 @@ async function getTranscriber() {
   return transcriberPromise;
 }
 
+function cleanRepeatedSpeech(text) {
+  // Whisper can loop a phrase when a chunk contains silence or unclear audio.
+  // Collapse only an exact repeated run of 5–12 words occurring at least 3 times.
+  const tokens = text.split(/(\\s+)/);
+  const words = [];
+  for (let i = 0; i < tokens.length; i++) {
+    if (tokens[i] && !/^\\s+$/.test(tokens[i])) words.push({ tokenIndex: i, value: tokens[i] });
+  }
+  const remove = new Set();
+  for (let start = 0; start < words.length; start++) {
+    for (let size = 5; size <= 12 && start + size * 3 <= words.length; size++) {
+      const norm = (v) => v.toLowerCase().replace(/^[^\\p{L}\\p{N}]+|[^\\p{L}\\p{N}]+$/gu, "");
+      const phrase = words.slice(start, start + size).map(x => norm(x.value)).join(" ");
+      if (!phrase.trim()) continue;
+      let repeats = 1;
+      while (start + (repeats + 1) * size <= words.length) {
+        const next = words.slice(start + repeats * size, start + (repeats + 1) * size).map(x => norm(x.value)).join(" ");
+        if (next !== phrase) break;
+        repeats++;
+      }
+      if (repeats >= 3) {
+        for (let n = 1; n < repeats; n++) {
+          for (let j = 0; j < size; j++) remove.add(words[start + n * size + j].tokenIndex);
+        }
+        start += repeats * size - 1;
+        break;
+      }
+    }
+  }
+  return tokens.filter((_, i) => !remove.has(i)).join("").replace(/\\s+([,.;!?])/g, "$1").trim();
+}
+
+function chunkRms(samples) {
+  let sum = 0;
+  for (let i = 0; i < samples.length; i += 4) sum += samples[i] * samples[i];
+  return Math.sqrt(sum / Math.max(1, Math.ceil(samples.length / 4)));
+}
+
 self.onmessage = async (event) => {
   let stage = "checking audio";
   try {
@@ -69,9 +107,12 @@ self.onmessage = async (event) => {
       const start = index * samplesPerChunk;
       const end = Math.min(start + samplesPerChunk, waveform.length);
       const chunk = waveform.slice(start, end);
-      const result = await transcriber(chunk);
-      const text = typeof result === "string" ? result : (result && result.text) || "";
-      if (text.trim()) parts.push(text.trim());
+      // Skip near-silent sections rather than asking Whisper to invent words.
+      if (chunkRms(chunk) >= 0.001) {
+        const result = await transcriber(chunk);
+        const text = typeof result === "string" ? result : (result && result.text) || "";
+        if (text.trim()) parts.push(cleanRepeatedSpeech(text.trim()));
+      }
       self.postMessage({
         type: "chunk-progress",
         current: index + 1,
