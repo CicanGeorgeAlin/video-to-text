@@ -45,12 +45,17 @@ function showProgress(stage, percent = null, note = "") {
 }
 function getWorker() {
   if (!worker) {
-    worker = new Worker("./transcriber.worker.js?v=20261208-3", { type: "module" });
+    worker = new Worker("./transcriber.worker.js?v=20261208-4", { type: "module" });
     worker.onmessage = ({ data }) => {
       if (data.type === "status") {
         setStatus(data.message);
         if (data.stage === "inference") showProgress("Transcribing speech", null, "Whisper is working on your device. This stage can take several minutes; keep this page open.");
         else if (data.stage === "model") showProgress("Loading speech model", null, "The first download may take a few minutes. Later runs may reuse the cached model.");
+      }
+      if (data.type === "chunk-progress") {
+        const pct = Math.round((data.current / data.total) * 100);
+        setStatus("Transcribing section " + data.current + " of " + data.total + "…");
+        showProgress("Transcribing audio", pct, "Completed " + data.current + " of " + data.total + " audio sections.");
       }
       if (data.type === "progress") {
         const p = data.progress || {};
