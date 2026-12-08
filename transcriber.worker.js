@@ -117,7 +117,6 @@ self.onmessage = async (event) => {
 
       if (chunkRms(chunk) >= 0.001) {
         const result = await transcriber(chunk, {
-          language: "english",
           task: "transcribe",
           repetition_penalty: 1.15,
           no_repeat_ngram_size: 3
