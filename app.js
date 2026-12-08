@@ -25,7 +25,7 @@ function setBusy(value) {
 }
 function getWorker() {
   if (!worker) {
-    worker = new Worker("./transcriber.worker.js", { type: "module" });
+    worker = new Worker("./transcriber.worker.js?v=20261208-1", { type: "module" });
     worker.onmessage = ({ data }) => {
       if (data.type === "status") setStatus(data.message);
       if (data.type === "progress") {
