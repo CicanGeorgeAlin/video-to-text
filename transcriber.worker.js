@@ -25,35 +25,43 @@ async function getTranscriber() {
 }
 
 function cleanRepeatedSpeech(text) {
-  // Whisper can loop a phrase when a chunk contains silence or unclear audio.
-  // Collapse only an exact repeated run of 5–12 words occurring at least 3 times.
-  const tokens = text.split(/(\\s+)/);
-  const words = [];
-  for (let i = 0; i < tokens.length; i++) {
-    if (tokens[i] && !/^\\s+$/.test(tokens[i])) words.push({ tokenIndex: i, value: tokens[i] });
-  }
-  const remove = new Set();
-  for (let start = 0; start < words.length; start++) {
-    for (let size = 5; size <= 12 && start + size * 3 <= words.length; size++) {
-      const norm = (v) => v.toLowerCase().replace(/^[^\\p{L}\\p{N}]+|[^\\p{L}\\p{N}]+$/gu, "");
-      const phrase = words.slice(start, start + size).map(x => norm(x.value)).join(" ");
-      if (!phrase.trim()) continue;
-      let repeats = 1;
-      while (start + (repeats + 1) * size <= words.length) {
-        const next = words.slice(start + repeats * size, start + (repeats + 1) * size).map(x => norm(x.value)).join(" ");
+  // Tokenise on real whitespace and compare normalised word sequences.
+  const words = text.trim().split(/\s+/);
+  const normalise = (word) => word.toLowerCase().replace(/^[^a-z0-9]+|[^a-z0-9]+$/gi, "");
+  const output = [];
+
+  for (let i = 0; i < words.length;) {
+    let repeatedSize = 0;
+    let repeatedCount = 0;
+
+    // Find the longest exact phrase (4–12 words) repeated at least 3 times.
+    for (let size = Math.min(12, Math.floor((words.length - i) / 3)); size >= 4; size--) {
+      const phrase = words.slice(i, i + size).map(normalise).join(" ");
+      if (!phrase) continue;
+      let count = 1;
+      while (i + (count + 1) * size <= words.length) {
+        const next = words.slice(i + count * size, i + (count + 1) * size).map(normalise).join(" ");
         if (next !== phrase) break;
-        repeats++;
+        count++;
       }
-      if (repeats >= 3) {
-        for (let n = 1; n < repeats; n++) {
-          for (let j = 0; j < size; j++) remove.add(words[start + n * size + j].tokenIndex);
-        }
-        start += repeats * size - 1;
+      if (count >= 3) {
+        repeatedSize = size;
+        repeatedCount = count;
         break;
       }
     }
+
+    if (repeatedSize) {
+      // Keep the first occurrence and skip only the duplicate copies.
+      output.push(...words.slice(i, i + repeatedSize));
+      i += repeatedSize * repeatedCount;
+    } else {
+      output.push(words[i]);
+      i++;
+    }
   }
-  return tokens.filter((_, i) => !remove.has(i)).join("").replace(/\\s+([,.;!?])/g, "$1").trim();
+
+  return output.join(" ").replace(/\s+([,.;!?])/g, "$1").trim();
 }
 
 function chunkRms(samples) {
@@ -89,9 +97,6 @@ self.onmessage = async (event) => {
     self.postMessage({ type: "status", stage: "model", message: "Loading Whisper model (first use can take a few minutes)…" });
     const transcriber = await getTranscriber();
 
-    // Process short, independent audio windows. This avoids the pipeline's
-    // internal long-audio chunk/stride path, which was throwing subarray errors
-    // on some mobile browsers.
     const samplesPerChunk = 30 * sampleRate;
     const totalChunks = Math.ceil(waveform.length / samplesPerChunk);
     const parts = [];
@@ -107,17 +112,12 @@ self.onmessage = async (event) => {
       const start = index * samplesPerChunk;
       const end = Math.min(start + samplesPerChunk, waveform.length);
       const chunk = waveform.slice(start, end);
-      // Skip near-silent sections rather than asking Whisper to invent words.
       if (chunkRms(chunk) >= 0.001) {
         const result = await transcriber(chunk);
         const text = typeof result === "string" ? result : (result && result.text) || "";
         if (text.trim()) parts.push(cleanRepeatedSpeech(text.trim()));
       }
-      self.postMessage({
-        type: "chunk-progress",
-        current: index + 1,
-        total: totalChunks
-      });
+      self.postMessage({ type: "chunk-progress", current: index + 1, total: totalChunks });
     }
 
     const finalText = parts.join("\n\n").trim();
