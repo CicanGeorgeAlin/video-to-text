@@ -8,6 +8,11 @@ const resultPanel = document.getElementById("resultPanel");
 const transcript = document.getElementById("transcript");
 const copyButton = document.getElementById("copyTranscript");
 const downloadButton = document.getElementById("downloadTranscript");
+const progressWrap = document.getElementById("progressWrap");
+const progressStage = document.getElementById("progressStage");
+const progressPercent = document.getElementById("progressPercent");
+const progressBar = document.getElementById("progressBar");
+const progressNote = document.getElementById("progressNote");
 
 let selectedFile = null;
 let sourceMode = "file";
@@ -21,31 +26,56 @@ function setStatus(message) {
 function setBusy(value) {
   busy = value;
   startButton.disabled = value;
-  startButton.textContent = value ? "Please wait…" : "Transcribe video";
+  startButton.textContent = value ? "Processing video…" : "Transcribe video";
+}
+function showProgress(stage, percent = null, note = "") {
+  progressWrap.hidden = false;
+  progressStage.textContent = stage;
+  progressNote.textContent = note;
+  if (percent === null) {
+    progressPercent.textContent = "";
+    progressBar.classList.add("indeterminate");
+    progressBar.style.width = "38%";
+  } else {
+    const value = Math.max(0, Math.min(100, Math.round(percent)));
+    progressPercent.textContent = value + "%";
+    progressBar.classList.remove("indeterminate");
+    progressBar.style.width = value + "%";
+  }
 }
 function getWorker() {
   if (!worker) {
     worker = new Worker("./transcriber.worker.js?v=20261208-2", { type: "module" });
     worker.onmessage = ({ data }) => {
-      if (data.type === "status") setStatus(data.message);
+      if (data.type === "status") {
+        setStatus(data.message);
+        if (data.stage === "inference") showProgress("Transcribing speech", null, "Whisper is working on your device. This stage can take several minutes; keep this page open.");
+        else if (data.stage === "model") showProgress("Loading speech model", null, "The first download may take a few minutes. Later runs may reuse the cached model.");
+      }
       if (data.type === "progress") {
         const p = data.progress || {};
         if (p.status === "progress" && Number.isFinite(p.progress)) {
-          setStatus("Downloading the speech model… " + Math.round(p.progress) + "%");
+          const pct = Math.round(p.progress);
+          setStatus("Downloading the speech model… " + pct + "%");
+          showProgress("Downloading speech model", pct, "The model is being downloaded to your browser.");
         } else if (p.status === "done") {
           setStatus("Speech model ready. Starting transcription…");
+          showProgress("Starting transcription", null, "Preparing the audio for speech recognition.");
         } else if (p.status === "initiate") {
           setStatus("Preparing speech model files…");
+          showProgress("Preparing speech model", null, "Getting the model files ready.");
         }
       }
       if (data.type === "complete") {
         transcript.value = data.text || "No speech was detected.";
         resultPanel.hidden = false;
         setBusy(false);
+        showProgress("Transcript ready", 100, "Your transcript is shown below. You can copy it or download it as a text file.");
         setStatus("Finished. Your video audio was processed in this browser.");
       }
       if (data.type === "error") {
         setBusy(false);
+        progressBar.classList.remove("indeterminate");
         setStatus("Transcription failed: " + data.message + (data.detail ? " — " + data.detail.split("\n").slice(0, 2).join(" ") : ""));
       }
     };
@@ -133,7 +163,7 @@ function resampleTo16k(buffer) {
   return output;
 }
 
-async function captureVideoAudio() {
+async function captureVideoAudio(onProgress) {
   const capture = video.captureStream || video.mozCaptureStream;
   if (!capture) throw new Error("This browser cannot capture audio from the selected video. Try the latest Chrome browser.");
   const stream = capture.call(video);
@@ -153,6 +183,13 @@ async function captureVideoAudio() {
     recorder.onerror = () => reject(new Error("Could not capture the video's audio."));
   });
   recorder.start(1000);
+  const updateCaptureProgress = () => {
+    if (Number.isFinite(video.duration) && video.duration > 0) {
+      onProgress(Math.min(100, (video.currentTime / video.duration) * 100));
+    }
+  };
+  video.addEventListener("timeupdate", updateCaptureProgress);
+  onProgress(0);
   video.currentTime = 0;
   try {
     await video.play();
@@ -164,7 +201,12 @@ async function captureVideoAudio() {
   await new Promise((resolve, reject) => {
     video.onended = resolve;
     video.onerror = () => reject(new Error("The video could not be decoded by this browser."));
-  }).finally(() => { video.onended = null; video.onerror = null; });
+  }).finally(() => {
+    video.onended = null;
+    video.onerror = null;
+    video.removeEventListener("timeupdate", updateCaptureProgress);
+  });
+  onProgress(100);
   recorder.stop();
   await stopped;
   stream.getTracks().forEach(track => track.stop());
@@ -201,15 +243,21 @@ startButton.addEventListener("click", async () => {
     const duration = Number.isFinite(video.duration) ? video.duration : 0;
     if (duration > 600) throw new Error("For this first test, videos must be 10 minutes or shorter.");
     if (!duration) throw new Error("The video duration could not be read. Wait for the preview to load, then try again.");
-    setStatus("Extracting audio locally from your video. Please keep this tab open…");
-    const audioBlob = await captureVideoAudio();
+    setStatus("Capturing audio from your video…");
+    showProgress("Capturing video audio", 0, "This stage plays the video from start to finish. Keep the page open.");
+    const audioBlob = await captureVideoAudio((pct) => {
+      showProgress("Capturing video audio", pct, "Reading the video audio in real time. This takes approximately as long as the video.");
+    });
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
     const context = new AudioContextClass();
     try {
       const decoded = await context.decodeAudioData(await audioBlob.arrayBuffer());
+      showProgress("Preparing audio", null, "Converting the captured sound into the format Whisper needs.");
       const audio16k = resampleTo16k(decoded);
       if (!audio16k.length) throw new Error("No usable audio was found in this video.");
+      showProgress("Audio ready", 100, "Audio captured successfully. Loading Whisper next.");
       setStatus("Audio ready. Loading the speech recognition model…");
+      showProgress("Sending audio to Whisper", 100, "Audio is ready. Waiting for the speech model.");
       getWorker().postMessage({ audio: audio16k.buffer, sampleRate: 16000 }, [audio16k.buffer]);
     } finally {
       await context.close();
