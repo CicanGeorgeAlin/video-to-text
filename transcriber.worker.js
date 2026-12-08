@@ -7,8 +7,6 @@ let transcriberPromise;
 
 async function getTranscriber() {
   if (!transcriberPromise) {
-    // Use the canonical Xenova Whisper model used in the Transformers.js
-    // ASR examples. Avoid forcing a quantization override while diagnosing.
     transcriberPromise = pipeline(
       "automatic-speech-recognition",
       "Xenova/whisper-tiny",
@@ -38,13 +36,12 @@ self.onmessage = async (event) => {
     }
 
     const waveform = new Float32Array(audio);
-    if (waveform.length < 16000) {
+    if (waveform.length < sampleRate) {
       throw new Error("Captured audio is empty or shorter than one second.");
     }
     let peak = 0;
     for (let i = 0; i < waveform.length; i += 100) {
-      const value = Math.abs(waveform[i]);
-      if (value > peak) peak = value;
+      peak = Math.max(peak, Math.abs(waveform[i]));
     }
     if (peak < 0.00001) {
       throw new Error("The captured audio is silent. The video played, but its audio track was not captured.");
@@ -54,19 +51,39 @@ self.onmessage = async (event) => {
     self.postMessage({ type: "status", stage: "model", message: "Loading Whisper model (first use can take a few minutes)…" });
     const transcriber = await getTranscriber();
 
-    stage = "running speech recognition";
-    self.postMessage({ type: "status", stage: "inference", message: "Audio received (" + Math.round(waveform.length / sampleRate) + " seconds). Transcribing on this device…" });
+    // Process short, independent audio windows. This avoids the pipeline's
+    // internal long-audio chunk/stride path, which was throwing subarray errors
+    // on some mobile browsers.
+    const samplesPerChunk = 30 * sampleRate;
+    const totalChunks = Math.ceil(waveform.length / samplesPerChunk);
+    const parts = [];
 
-    const result = await transcriber(waveform, {
-      chunk_length_s: 30,
-      stride_length_s: 5
+    stage = "running speech recognition";
+    self.postMessage({
+      type: "status",
+      stage: "inference",
+      message: "Audio received (" + Math.round(waveform.length / sampleRate) + " seconds). Transcribing in " + totalChunks + " short sections…"
     });
 
-    const text = typeof result === "string" ? result : (result && result.text) || "";
-    if (!text.trim()) {
+    for (let index = 0; index < totalChunks; index++) {
+      const start = index * samplesPerChunk;
+      const end = Math.min(start + samplesPerChunk, waveform.length);
+      const chunk = waveform.slice(start, end);
+      const result = await transcriber(chunk);
+      const text = typeof result === "string" ? result : (result && result.text) || "";
+      if (text.trim()) parts.push(text.trim());
+      self.postMessage({
+        type: "chunk-progress",
+        current: index + 1,
+        total: totalChunks
+      });
+    }
+
+    const finalText = parts.join("\\n\\n").trim();
+    if (!finalText) {
       throw new Error("Whisper completed but returned no words. Check that the video contains clear speech.");
     }
-    self.postMessage({ type: "complete", text, chunks: result && result.chunks || [] });
+    self.postMessage({ type: "complete", text: finalText });
   } catch (error) {
     transcriberPromise = null;
     self.postMessage({
