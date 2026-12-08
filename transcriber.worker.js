@@ -5,57 +5,74 @@ env.useBrowserCache = true;
 
 let transcriberPromise;
 
+async function getTranscriber() {
+  if (!transcriberPromise) {
+    // Use the canonical Xenova Whisper model used in the Transformers.js
+    // ASR examples. Avoid forcing a quantization override while diagnosing.
+    transcriberPromise = pipeline(
+      "automatic-speech-recognition",
+      "Xenova/whisper-tiny",
+      {
+        device: "wasm",
+        progress_callback: (progress) => {
+          self.postMessage({ type: "progress", progress });
+        }
+      }
+    ).catch((error) => {
+      transcriberPromise = null;
+      throw error;
+    });
+  }
+  return transcriberPromise;
+}
+
 self.onmessage = async (event) => {
-  const { audio, sampleRate } = event.data || {};
+  let stage = "checking audio";
   try {
+    const { audio, sampleRate } = event.data || {};
     if (!(audio instanceof ArrayBuffer)) {
-      throw new Error("The audio transfer failed. Please refresh the page and try again.");
+      throw new Error("Audio transfer failed: the worker did not receive an ArrayBuffer.");
     }
     if (sampleRate !== 16000) {
-      throw new Error("Audio must be prepared at 16 kHz before transcription.");
+      throw new Error("Audio sample rate is " + sampleRate + " Hz; Whisper requires 16000 Hz.");
     }
 
-    // Make a standalone typed array for Transformers.js. Its ASR pipeline
-    // accepts a Float32Array waveform, not a { raw, sampling_rate } wrapper.
     const waveform = new Float32Array(audio);
     if (waveform.length < 16000) {
-      throw new Error("The captured audio is too short or empty.");
+      throw new Error("Captured audio is empty or shorter than one second.");
+    }
+    let peak = 0;
+    for (let i = 0; i < waveform.length; i += 100) {
+      const value = Math.abs(waveform[i]);
+      if (value > peak) peak = value;
+    }
+    if (peak < 0.00001) {
+      throw new Error("The captured audio is silent. The video played, but its audio track was not captured.");
     }
 
-    if (!transcriberPromise) {
-      transcriberPromise = pipeline(
-        "automatic-speech-recognition",
-        "onnx-community/whisper-tiny",
-        {
-          dtype: "q8",
-          device: "wasm",
-          progress_callback: (progress) => {
-            self.postMessage({ type: "progress", progress });
-          }
-        }
-      );
-    }
+    stage = "loading Whisper model";
+    self.postMessage({ type: "status", message: "Loading Whisper model (first use can take a few minutes)…" });
+    const transcriber = await getTranscriber();
 
-    self.postMessage({ type: "status", message: "Loading Whisper speech recognition…" });
-    const transcriber = await transcriberPromise;
-    self.postMessage({ type: "status", message: "Whisper is analysing the audio. Keep this page open…" });
+    stage = "running speech recognition";
+    self.postMessage({ type: "status", message: "Audio received (" + Math.round(waveform.length / sampleRate) + " seconds). Transcribing on this device…" });
 
     const result = await transcriber(waveform, {
       chunk_length_s: 30,
       stride_length_s: 5
     });
 
-    const text = typeof result === "string" ? result : (result?.text || "");
+    const text = typeof result === "string" ? result : (result && result.text) || "";
     if (!text.trim()) {
-      throw new Error("Whisper finished but did not detect any spoken words. Check that the video has audible speech.");
+      throw new Error("Whisper completed but returned no words. Check that the video contains clear speech.");
     }
-    self.postMessage({ type: "complete", text, chunks: result?.chunks || [] });
+    self.postMessage({ type: "complete", text, chunks: result && result.chunks || [] });
   } catch (error) {
     transcriberPromise = null;
     self.postMessage({
       type: "error",
-      message: error?.message || "The transcription engine could not start.",
-      detail: error?.stack || ""
+      message: "[" + stage + "] " + (error && error.message || String(error)),
+      detail: error && error.stack || ""
     });
   }
 };
