@@ -51,11 +51,11 @@ self.onmessage = async (event) => {
     }
 
     stage = "loading Whisper model";
-    self.postMessage({ type: "status", message: "Loading Whisper model (first use can take a few minutes)…" });
+    self.postMessage({ type: "status", stage: "model", message: "Loading Whisper model (first use can take a few minutes)…" });
     const transcriber = await getTranscriber();
 
     stage = "running speech recognition";
-    self.postMessage({ type: "status", message: "Audio received (" + Math.round(waveform.length / sampleRate) + " seconds). Transcribing on this device…" });
+    self.postMessage({ type: "status", stage: "inference", message: "Audio received (" + Math.round(waveform.length / sampleRate) + " seconds). Transcribing on this device…" });
 
     const result = await transcriber(waveform, {
       chunk_length_s: 30,
