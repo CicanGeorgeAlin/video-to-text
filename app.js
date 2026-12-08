@@ -25,7 +25,7 @@ function setBusy(value) {
 }
 function getWorker() {
   if (!worker) {
-    worker = new Worker("./transcriber.worker.js?v=20261208-1", { type: "module" });
+    worker = new Worker("./transcriber.worker.js?v=20261208-2", { type: "module" });
     worker.onmessage = ({ data }) => {
       if (data.type === "status") setStatus(data.message);
       if (data.type === "progress") {
@@ -46,7 +46,7 @@ function getWorker() {
       }
       if (data.type === "error") {
         setBusy(false);
-        setStatus("Transcription failed: " + data.message);
+        setStatus("Transcription failed: " + data.message + (data.detail ? " — " + data.detail.split("\n").slice(0, 2).join(" ") : ""));
       }
     };
     worker.onerror = (error) => {
