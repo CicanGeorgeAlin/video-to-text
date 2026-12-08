@@ -45,7 +45,7 @@ function showProgress(stage, percent = null, note = "") {
 }
 function getWorker() {
   if (!worker) {
-    worker = new Worker("./transcriber.worker.js?v=20261208-8", { type: "module" });
+    worker = new Worker("./transcriber.worker.js?v=20261208-9", { type: "module" });
     worker.onmessage = ({ data }) => {
       if (data.type === "status") {
         setStatus(data.message);
