@@ -79,7 +79,7 @@ self.onmessage = async (event) => {
       });
     }
 
-    const finalText = parts.join("\\n\\n").trim();
+    const finalText = parts.join("\n\n").trim();
     if (!finalText) {
       throw new Error("Whisper completed but returned no words. Check that the video contains clear speech.");
     }
